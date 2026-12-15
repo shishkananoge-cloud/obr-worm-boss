@@ -4,7 +4,7 @@
   "manifest_version": 1,
   "action": {
     "title": "Worm Boss",
-    "icon": "data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 24 24' fill='%23ff5722'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Ccircle cx='9' cy='10' r='2' fill='white'/%3E%3Ccircle cx='15' cy='10' r='2' fill='white'/%3E%3C/svg%3E",
+    "icon": "/obr-worm-boss/icon.svg",
     "popover": "/obr-worm-boss/popover.html",
     "height": 220,
     "width": 260
