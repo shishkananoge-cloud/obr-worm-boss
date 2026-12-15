@@ -1,0 +1,7 @@
+{
+  "name": "Worm Boss Linker",
+  "version": "1.0.0",
+  "manifest_version": 1,
+  "description": "Связывает токены в сегментированного босса-червя",
+  "background_url": "./background.html"
+}
