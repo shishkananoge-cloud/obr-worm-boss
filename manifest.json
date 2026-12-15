@@ -1,7 +1,13 @@
 {
   "name": "Worm Boss Linker",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "manifest_version": 1,
-  "description": "Связывает токены в сегментированного босса-червя",
-  "background_url": "./background.html"
+  "action": {
+    "title": "Worm Boss (Активно)",
+    "icon": "data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 24 24' fill='%23ff5722'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Ccircle cx='9' cy='10' r='2' fill='white'/%3E%3Ccircle cx='15' cy='10' r='2' fill='white'/%3E%3C/svg%3E",
+    "popover": "/popover.html",
+    "height": 220,
+    "width": 260
+  },
+  "background_url": "/background.html"
 }
