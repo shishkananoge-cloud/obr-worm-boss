@@ -1,13 +1,12 @@
 {
   "name": "Worm Boss Linker",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "manifest_version": 1,
   "action": {
     "title": "Worm Boss",
     "icon": "/obr-worm-boss/icon.svg",
     "popover": "/obr-worm-boss/popover.html",
-    "height": 220,
+    "height": 230,
     "width": 260
-  },
-  "background_url": "/obr-worm-boss/background.html"
+  }
 }
