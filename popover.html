@@ -36,7 +36,6 @@
       statusEl.style.background = "#2e7d32";
       OBR.notification.show("🐛 Worm Boss готов!", "SUCCESS");
 
-      // Кнопка "Сделать червя"
       document.getElementById("linkBtn").onclick = async () => {
         const selection = await OBR.player.getSelection();
         if (!selection || selection.length < 2) {
@@ -62,7 +61,6 @@
         OBR.notification.show(`🐛 Червь создан (${ids.length} сегм.)! Двигайте левый токен.`, "SUCCESS");
       };
 
-      // Кнопка "Разъединить всех"
       document.getElementById("unlinkBtn").onclick = async () => {
         const items = await OBR.scene.items.getItems(
           (item) => Boolean(item.metadata && item.metadata[META_KEY])
@@ -80,11 +78,9 @@
         OBR.notification.show("🐛 Все сегменты червя отвязаны.", "INFO");
       };
 
-      // Запоминаем позиции
       const initialItems = await OBR.scene.items.getItems();
       initialItems.forEach((item) => lastPositions.set(item.id, { ...item.position }));
 
-      // Движение сегментов друг за другом с плавным изгибом
       OBR.scene.items.onChange(async (items) => {
         if (isUpdating) return;
 
