@@ -4,29 +4,147 @@
   <meta charset="UTF-8">
   <style>
     body { font-family: sans-serif; background: #1e1e24; color: #fff; padding: 12px; margin: 0; }
+    #status {
+      font-size: 12px; padding: 6px; border-radius: 4px; margin-bottom: 10px;
+      background: #444; text-align: center; font-weight: bold;
+    }
     button {
       width: 100%; padding: 10px; margin-bottom: 8px; border: none; border-radius: 6px;
       font-size: 14px; font-weight: bold; cursor: pointer;
     }
     .btn-link { background: #ff9800; color: #000; }
     .btn-unlink { background: #f44336; color: #fff; }
-    p { font-size: 12px; color: #ccc; margin: 0; }
+    p { font-size: 12px; color: #ccc; margin: 0; line-height: 1.3; }
   </style>
 </head>
 <body>
+  <div id="status">⏳ Загрузка SDK...</div>
   <button class="btn-link" id="linkBtn">🐛 Сделать червя</button>
   <button class="btn-unlink" id="unlinkBtn">❌ Разъединить всех</button>
-  <p>Выделите рамкой от 2 токенов и нажмите «Сделать червя».</p>
+  <p>Выделите рамкой 2+ токенов, нажмите «Сделать червя» и двигайте крайний левый.</p>
 
   <script type="module">
-    import OBR from "https://esm.sh";
-    OBR.onReady(() => {
-      document.getElementById("linkBtn").onclick = () => {
-        OBR.broadcast.sendMessage("obr-worm-boss/cmd", "LINK", { destination: "LOCAL" });
+    import OBR from "https://jsdelivr.net";
+
+    const META_KEY = "obr-worm-boss/chain";
+    const statusEl = document.getElementById("status");
+    let lastPositions = new Map();
+    let isUpdating = false;
+
+    OBR.onReady(async () => {
+      statusEl.textContent = "✅ SDK подключен и работает!";
+      statusEl.style.background = "#2e7d32";
+      OBR.notification.show("🐛 Worm Boss готов!", "SUCCESS");
+
+      // Кнопка "Сделать червя"
+      document.getElementById("linkBtn").onclick = async () => {
+        const selection = await OBR.player.getSelection();
+        if (!selection || selection.length < 2) {
+          OBR.notification.show("🐛 Сначала выделите 2 или больше токенов!", "WARNING");
+          return;
+        }
+
+        const items = await OBR.scene.items.getItems(selection);
+        const sorted = [...items].sort((a, b) => a.position.x - b.position.x);
+        const ids = sorted.map((i) => i.id);
+
+        await OBR.scene.items.updateItems(ids, (draft) => {
+          for (let i = 0; i < draft.length; i++) {
+            draft[i].attachedTo = undefined;
+            draft[i].metadata[META_KEY] = {
+              headId: ids[0],
+              followId: i === 0 ? null : ids[i - 1],
+              index: i
+            };
+          }
+        });
+
+        OBR.notification.show(`🐛 Червь создан (${ids.length} сегм.)! Двигайте левый токен.`, "SUCCESS");
       };
-      document.getElementById("unlinkBtn").onclick = () => {
-        OBR.broadcast.sendMessage("obr-worm-boss/cmd", "UNLINK", { destination: "LOCAL" });
+
+      // Кнопка "Разъединить всех"
+      document.getElementById("unlinkBtn").onclick = async () => {
+        const items = await OBR.scene.items.getItems(
+          (item) => Boolean(item.metadata && item.metadata[META_KEY])
+        );
+        if (items.length === 0) {
+          OBR.notification.show("Нет связанных сегментов.", "INFO");
+          return;
+        }
+
+        await OBR.scene.items.updateItems(items.map((i) => i.id), (draft) => {
+          for (const item of draft) {
+            delete item.metadata[META_KEY];
+          }
+        });
+        OBR.notification.show("🐛 Все сегменты червя отвязаны.", "INFO");
       };
+
+      // Запоминаем позиции
+      const initialItems = await OBR.scene.items.getItems();
+      initialItems.forEach((item) => lastPositions.set(item.id, { ...item.position }));
+
+      // Движение сегментов друг за другом с плавным изгибом
+      OBR.scene.items.onChange(async (items) => {
+        if (isUpdating) return;
+
+        const wormParts = items.filter((item) => item.metadata && item.metadata[META_KEY]);
+        if (wormParts.length === 0) {
+          items.forEach((item) => lastPositions.set(item.id, { ...item.position }));
+          return;
+        }
+
+        wormParts.sort((a, b) => a.metadata[META_KEY].index - b.metadata[META_KEY].index);
+
+        const updates = new Map();
+        const currentPos = new Map(items.map((i) => [i.id, { ...i.position }]));
+
+        for (const part of wormParts) {
+          const meta = part.metadata[META_KEY];
+          if (!meta.followId) continue;
+
+          const leaderPos = updates.get(meta.followId) || currentPos.get(meta.followId);
+          const leaderPrevPos = lastPositions.get(meta.followId);
+          const myPos = currentPos.get(part.id);
+
+          if (!leaderPos || !leaderPrevPos || !myPos) continue;
+
+          const movedDist = Math.hypot(leaderPos.x - leaderPrevPos.x, leaderPos.y - leaderPrevPos.y);
+          if (movedDist > 2) {
+            const dx = myPos.x - leaderPos.x;
+            const dy = myPos.y - leaderPos.y;
+            const angle = Math.atan2(dy, dx);
+            const spacing = Math.max(Math.hypot(myPos.x - leaderPrevPos.x, myPos.y - leaderPrevPos.y), 75);
+
+            updates.set(part.id, {
+              x: leaderPos.x + Math.cos(angle) * spacing,
+              y: leaderPos.y + Math.sin(angle) * spacing
+            });
+          }
+        }
+
+        if (updates.size > 0) {
+          isUpdating = true;
+          try {
+            await OBR.scene.items.updateItems([...updates.keys()], (draft) => {
+              for (const item of draft) {
+                const next = updates.get(item.id);
+                if (next) {
+                  item.position.x = next.x;
+                  item.position.y = next.y;
+                }
+              }
+            });
+          } finally {
+            isUpdating = false;
+          }
+        }
+
+        items.forEach((item) => {
+          const finalPos = updates.get(item.id) || item.position;
+          lastPositions.set(item.id, { ...finalPos });
+        });
+      });
     });
   </script>
 </body>
