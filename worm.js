@@ -1,51 +1,79 @@
-import OBR from "https://jsdelivr.net";
+import OBR from "https://esm.sh";
 
 const META_KEY = "obr-worm-boss/chain";
-
-const LINK_ICON = "data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 24 24' fill='%23ff9800'%3E%3Cpath d='M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z'/%3E%3C/svg%3E";
-const UNLINK_ICON = "data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 24 24' fill='%23f44336'%3E%3Cpath d='M17 7h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1 0 1.43-.98 2.63-2.31 2.98l1.46 1.46C20.88 15.61 22 13.95 22 12c0-2.76-2.24-5-5-5zm-1 4h-2.19l2 2H16v-2zM2 4.27l3.11 3.11C3.29 8.12 2 9.91 2 12c0 2.76 2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1 0-1.59 1.21-2.9 2.76-3.07L8.73 11H8v2h2.73L13 15.27V17h1.73l4.01 4L20 19.74 3.27 3 2 4.27z'/%3E%3C/svg%3E";
+const ICON_PATH = "/obr-worm-boss/icon.svg";
 
 let lastPositions = new Map();
 let isUpdating = false;
 
-OBR.onReady(async () => {
-  OBR.notification.show("🐛 Worm Boss загружен!", "SUCCESS");
+// Функция создания червя из выделенных токенов
+async function linkSelectedTokens() {
+  const selection = await OBR.player.getSelection();
+  if (!selection || selection.length < 2) {
+    OBR.notification.show("🐛 Сначала выделите рамкой 2 или больше токенов!", "WARNING");
+    return;
+  }
 
+  const items = await OBR.scene.items.getItems(selection);
+  const sorted = [...items].sort((a, b) => a.position.x - b.position.x);
+  const ids = sorted.map((i) => i.id);
+
+  await OBR.scene.items.updateItems(ids, (draft) => {
+    for (let i = 0; i < draft.length; i++) {
+      // Отключаем стандартную жёсткую привязку Owlbear Rodeo
+      draft[i].attachedTo = undefined;
+      draft[i].metadata[META_KEY] = {
+        headId: ids[0],
+        followId: i === 0 ? null : ids[i - 1],
+        index: i
+      };
+    }
+  });
+
+  OBR.notification.show(`🐛 Червь из ${ids.length} сегментов создан! Двигайте крайний левый токен.`, "SUCCESS");
+}
+
+// Функция разъединения
+async function unlinkAllWorms() {
+  const items = await OBR.scene.items.getItems(
+    (item) => Boolean(item.metadata && item.metadata[META_KEY])
+  );
+  if (items.length === 0) return;
+
+  await OBR.scene.items.updateItems(items.map((i) => i.id), (draft) => {
+    for (const item of draft) {
+      delete item.metadata[META_KEY];
+    }
+  });
+  OBR.notification.show("🐛 Все сегменты червя отвязаны.", "INFO");
+}
+
+OBR.onReady(async () => {
+  OBR.notification.show("🐛 Worm Boss активен!", "SUCCESS");
+
+  // Кнопка прямо на панели выделенного токена (появляется при выделении 2+ токенов)
   OBR.contextMenu.create({
     id: "worm-boss-link",
     icons: [
       {
-        icon: LINK_ICON,
-        label: "🔗 Сделать червя",
+        icon: ICON_PATH,
+        label: "🐛 Сделать червя",
         filter: {
           min: 2
         }
       }
     ],
-    async onClick(context) {
-      const items = context.items;
-      const sorted = [...items].sort((a, b) => a.position.x - b.position.x);
-      const ids = sorted.map((i) => i.id);
-
-      await OBR.scene.items.updateItems(ids, (draft) => {
-        for (let i = 0; i < draft.length; i++) {
-          draft[i].metadata[META_KEY] = {
-            headId: ids[0],
-            followId: i === 0 ? null : ids[i - 1],
-            index: i
-          };
-        }
-      });
-
-      OBR.notification.show(`🐛 Червь создан (${ids.length} сегментов). Двигайте левый токен!`, "INFO");
+    onClick() {
+      linkSelectedTokens();
     }
   });
 
+  // Кнопка отвязки на панели токена
   OBR.contextMenu.create({
     id: "worm-boss-unlink",
     icons: [
       {
-        icon: UNLINK_ICON,
+        icon: ICON_PATH,
         label: "❌ Разъединить червя",
         filter: {
           min: 1,
@@ -53,20 +81,21 @@ OBR.onReady(async () => {
         }
       }
     ],
-    async onClick(context) {
-      const ids = context.items.map((i) => i.id);
-      await OBR.scene.items.updateItems(ids, (draft) => {
-        for (const item of draft) {
-          delete item.metadata[META_KEY];
-        }
-      });
-      OBR.notification.show("Сегменты червя отвязаны.", "WARNING");
+    onClick() {
+      unlinkAllWorms();
     }
+  });
+
+  // Слушаем нажатие кнопок из всплывающего окна popover.html
+  OBR.broadcast.onMessage("obr-worm-boss/cmd", (event) => {
+    if (event.data === "LINK") linkSelectedTokens();
+    if (event.data === "UNLINK") unlinkAllWorms();
   });
 
   const initialItems = await OBR.scene.items.getItems();
   initialItems.forEach((item) => lastPositions.set(item.id, { ...item.position }));
 
+  // Плавный просчёт изгиба сегментов за головой
   OBR.scene.items.onChange(async (items) => {
     if (isUpdating) return;
 
@@ -93,13 +122,14 @@ OBR.onReady(async () => {
 
       const movedDist = Math.hypot(leaderPos.x - leaderPrevPos.x, leaderPos.y - leaderPrevPos.y);
       if (movedDist > 2) {
-        const angle = Math.atan2(myPos.y - leaderPos.y, myPos.x - leaderPos.x);
-        const spacing = Math.hypot(myPos.x - leaderPrevPos.x, myPos.y - leaderPrevPos.y);
-        const dist = Math.max(spacing, 70);
+        const dx = myPos.x - leaderPos.x;
+        const dy = myPos.y - leaderPos.y;
+        const angle = Math.atan2(dy, dx);
+        const spacing = Math.max(Math.hypot(myPos.x - leaderPrevPos.x, myPos.y - leaderPrevPos.y), 75);
 
         updates.set(part.id, {
-          x: leaderPos.x + Math.cos(angle) * dist,
-          y: leaderPos.y + Math.sin(angle) * dist
+          x: leaderPos.x + Math.cos(angle) * spacing,
+          y: leaderPos.y + Math.sin(angle) * spacing
         });
       }
     }
